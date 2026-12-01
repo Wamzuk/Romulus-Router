@@ -213,6 +213,11 @@
   #qrBtn { right: 74px; }
   /* on narrower screens there is no room beside the title, so it goes under the zoom buttons instead */
   @media (max-width: 1100px) { #qrBtn { right: 16px; top: 122px; } }
+  /* phones and tablets (same test as the search-only layout) don't get the QR button: they are the ones scanning */
+  @media (max-width: 720px), (pointer: coarse) { #qrBtn, #qrOverlay { display: none !important; } }
+  #qrShareRow { display: none; margin: 12px 0 0; text-align: left; font-size: 14px; color: var(--strong); }
+  #qrShareRow label { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; line-height: 1.35; }
+  #qrShareRow input { margin-top: 2px; accent-color: var(--accent); }
   #qrBtn:hover { box-shadow: 0 6px 20px rgba(76,29,149,.3); }
   #qrBtn:active { transform: scale(.97); }
   #qrBtn:focus { outline: none; }
@@ -314,6 +319,7 @@
       <div class="qr-top"><h2 id="qrTitle">Scan to open</h2><button type="button" class="cmp-close" id="qrClose">Close &#x2715;</button></div>
       <canvas id="qrCanvas" width="260" height="260" aria-label="QR code"></canvas>
       <input type="text" id="qrUrl" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Address to put in the QR code">
+      <div id="qrShareRow"><label><input type="checkbox" id="qrShare" checked><span>Show the map I'm looking at on the phone</span></label></div>
       <p id="qrNote"></p>
       <div class="qr-actions">
         <button type="button" class="btn" id="qrReset">Use this page's address</button>
@@ -562,6 +568,7 @@
 
     // Reloading a new file replaces the old graph: clear routes + graph state.
     lastFileText = rawText;
+    window.__romulusLast = rawText ? { name: fileName, text: rawText } : null;   // read by the QR popup
     clearRoutes();
     graphReady = false;
     graphStats = null;
@@ -974,8 +981,8 @@
   function osmQuery(b) {
     var bb = [b.getSouth(), b.getWest(), b.getNorth(), b.getEast()].map(function (v) { return v.toFixed(6); }).join(',');
     return '[out:json][timeout:50];' +
-      'way["highway"~"^(' + OSM_ROAD_CLASSES + ')$"]["access"!~"^(private|no)$"](' + bb + ');out geom;' +
-      '(nwr["name"]["building"](' + bb + ');nwr["name"]["amenity"](' + bb + '););out center tags;';
+      'way["highway"~"^(' + OSM_ROAD_CLASSES + ')$"]["access"!~"^(private|no)$"](' + bb + ');out geom qt;' +
+      '(nwr["name"]["building"](' + bb + ');nwr["name"]["amenity"](' + bb + '););out center tags qt;';
   }
 
   // Overpass JSON -> GeoJSON FeatureCollection in the shape the server expects:
@@ -1047,17 +1054,63 @@
   var OSM_STAGGER_MS = 4000, OSM_REQUEST_TIMEOUT_MS = 60000;
   var osmCache = {};
 
-  function fetchOverpass(query) {
+  // ---- Saved on this device (IndexedDB): a place that was downloaded before loads instantly,
+  // even after closing the tab. Entries older than a week are ignored. If the browser refuses
+  // storage (private mode, full disk) everything still works, just without this shortcut.
+  var CACHE_MAX_AGE_MS = 7 * 24 * 3600 * 1000;
+  var idbReady = null;
+  function idb() {
+    if (idbReady) return idbReady;
+    idbReady = new Promise(function (resolve) {
+      try {
+        var rq = indexedDB.open('romulusOsm', 1);
+        rq.onupgradeneeded = function () { rq.result.createObjectStore('tiles'); };
+        rq.onsuccess = function () { resolve(rq.result); };
+        rq.onerror = rq.onblocked = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+    return idbReady;
+  }
+  function savedGet(key) {
+    return idb().then(function (db) {
+      if (!db) return null;
+      return new Promise(function (resolve) {
+        try {
+          var rq = db.transaction('tiles', 'readonly').objectStore('tiles').get(key);
+          rq.onsuccess = function () {
+            var v = rq.result;
+            resolve(v && v.t && (Date.now() - v.t) < CACHE_MAX_AGE_MS ? v.data : null);
+          };
+          rq.onerror = function () { resolve(null); };
+        } catch (e) { resolve(null); }
+      });
+    });
+  }
+  function savedPut(key, data) {
+    idb().then(function (db) {
+      if (!db) return;
+      try { db.transaction('tiles', 'readwrite').objectStore('tiles').put({ t: Date.now(), data: data }, key); } catch (e) {}
+    });
+  }
+
+  // `offset` rotates which server is tried first, so tiles downloading side by side
+  // start on different servers instead of all queueing at the same one.
+  function fetchOverpass(query, offset) {
     if (osmCache[query]) return Promise.resolve(osmCache[query]);
-    return fetchOverpassDirect(query).catch(function (err) {
-      return viaServer({ kind: 'overpass', query: query }, err).then(function (data) {
+    return savedGet(query).then(function (saved) {
+      if (saved) { osmCache[query] = saved; return saved; }
+      return fetchOverpassDirect(query, offset || 0).catch(function (err) {
+        return viaServer({ kind: 'overpass', query: query }, err);
+      }).then(function (data) {
         osmCache[query] = data;
+        savedPut(query, data);
         return data;
       });
     });
   }
 
-  function fetchOverpassDirect(query) {
+  function fetchOverpassDirect(query, offset) {
+    var urls = OVERPASS_URLS.slice(offset % OVERPASS_URLS.length).concat(OVERPASS_URLS.slice(0, offset % OVERPASS_URLS.length));
     return new Promise(function (resolve, reject) {
       var done = false, failed = 0, ctrls = [], timers = [], reasons = [];
       function finish(fn, val) {
@@ -1069,18 +1122,18 @@
       }
       function fail() {
         failed++;
-        if (failed >= OVERPASS_URLS.length) finish(reject, new Error(reasons.join(' | ')));
+        if (failed >= urls.length) finish(reject, new Error(reasons.join(' | ')));
         else startNext();            // a failure starts the next mirror right away
       }
       var started = 0;
       function startNext() {
-        if (done || started >= OVERPASS_URLS.length) return;
+        if (done || started >= urls.length) return;
         var idx = started++;
         var ctrl = window.AbortController ? new AbortController() : null;
         if (ctrl) ctrls.push(ctrl);
         var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, OSM_REQUEST_TIMEOUT_MS);
         timers.push(t);
-        fetch(OVERPASS_URLS[idx], {
+        fetch(urls[idx], {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
           body: 'data=' + encodeURIComponent(query),
@@ -1092,9 +1145,9 @@
           if (data && data.remark && /error|timed out|out of memory/i.test(data.remark)) throw new Error(data.remark);
           if (!done) osmCache[query] = data;
           finish(resolve, data);
-        }).catch(function (err) { reasons.push(OVERPASS_URLS[idx].split('/')[2] + ': ' + (err && err.message ? err.message : err)); if (!done) fail(); });
+        }).catch(function (err) { reasons.push(urls[idx].split('/')[2] + ': ' + (err && err.message ? err.message : err)); if (!done) fail(); });
         // If this mirror is just slow, bring in the next one after a short delay.
-        if (started < OVERPASS_URLS.length) timers.push(setTimeout(startNext, OSM_STAGGER_MS));
+        if (started < urls.length) timers.push(setTimeout(startNext, OSM_STAGGER_MS));
       }
       startNext();
     });
@@ -1103,12 +1156,12 @@
   // Big areas are too heavy for one Overpass query, so split them into tiles of at
   // most ~0.016 x 0.021 degrees (about a mile), download 2 at a time, and merge.
   // Ways/places that touch two tiles come back from both, so they are de-duplicated.
-  var OSM_TILE_LAT = 0.016, OSM_TILE_LNG = 0.021, OSM_TILE_PARALLEL = 2;
+  var OSM_TILE_LAT = 0.016, OSM_TILE_LNG = 0.021, OSM_TILE_PARALLEL = 3;
 
   // The public Overpass servers are often busy. Try each part up to 3 times before giving up on
   // the whole download (parts that already came back are remembered, so nothing is downloaded twice).
   function fetchTileWithRetry(query, attempt, idx, total) {
-    return fetchOverpass(query).catch(function (err) {
+    return fetchOverpass(query, idx + attempt).catch(function (err) {
       if (attempt >= 2) throw err;
       setStatus('OpenStreetMap is busy \u2013 retrying part ' + (idx + 1) + ' of ' + total + '\u2026');
       return new Promise(function (resolve) { setTimeout(resolve, 2500 * (attempt + 1)); })
@@ -1946,6 +1999,24 @@
 
   updateFindEnabled();
 
+
+  // ---- Open a shared map: a link ending in #share=<id> (what the QR code holds) loads
+  // the same map the person who made the code is looking at. It comes from this
+  // server, so no OpenStreetMap download is needed on the phone.
+  (function openSharedMap() {
+    // ?share=ID is what the QR code holds (a query string survives the redirect pages some tunnels add,
+    // a #fragment can get dropped). #share=ID is still accepted.
+    var m = /[?&]share=([a-z0-9]{4,16})(?:&|$)/i.exec(location.search) || /^#share=([a-z0-9]{4,16})$/i.exec(location.hash);
+    if (!m) return;
+    setStatus('Loading the shared map\u2026');
+    fetch('/api/shared', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: m[1] }) })
+      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        if (!res.ok || !res.d.geojson) throw new Error((res.d && res.d.error) || 'The shared map is not available.');
+        load(res.d.geojson, res.d.name || 'Shared map', JSON.stringify(res.d.geojson));
+      })
+      .catch(function (err) { setStatus((err && err.message) || 'Could not open the shared map.', true); });
+  })();
 })();
 </script>
 <script>
@@ -4275,11 +4346,39 @@ var qrcode = function() {
     for (var r = 0; r < n; r++) for (var c = 0; c < n; c++)
       if (qr.isDark(r, c)) ctx.fillRect((c + quiet) * cell, (r + quiet) * cell, cell, cell);
     if (isLocal(text)) setNote('This address only works on this computer. Replace it with your public address (the forwarded address from your Ports tab, set to Public).', true);
+    else if (/[?#]share=/.test(text)) setNote('Scanning opens this same map on the phone. The server must be running and the address must be public. The shared map is kept for 6 hours.', false);
     else setNote('Scanning opens this address. The server must be running and the address must be public.', false);
   }
 
+  // The map currently loaded in the page (set by the page's load function), or null.
+  function currentMap() { var l = window.__romulusLast; return (l && l.text) ? l : null; }
+  var shareRow = document.getElementById('qrShareRow'), shareChk = document.getElementById('qrShare'), shareSeq = 0;
+
+  // Fill the box with either the plain address or an address that carries the loaded map.
+  function refreshShare() {
+    var mine = ++shareSeq, cur = currentMap();
+    shareRow.style.display = cur ? 'block' : 'none';
+    if (!cur || !shareChk.checked) { inp.value = pageUrl(); draw(); return; }
+    setNote('Preparing the map to share\u2026', false);
+    fetch('/api/share', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: '{"name":' + JSON.stringify(cur.name || 'Shared map') + ',"geojson":' + cur.text + '}'
+    }).then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (res) {
+        if (mine !== shareSeq) return;                       // the popup was reopened or the box changed meanwhile
+        if (!res.ok || !res.d.id) throw new Error((res.d && res.d.error) || 'the server refused it');
+        inp.value = pageUrl() + '?share=' + res.d.id; draw();
+      })
+      .catch(function (err) {
+        if (mine !== shareSeq) return;
+        inp.value = pageUrl(); draw();
+        setNote('Could not share the map (' + ((err && err.message) || 'unknown error') + '). The code opens the site without it.', true);
+      });
+  }
+  shareChk.addEventListener('change', refreshShare);
+
   var viaKeyboard = false;
-  function open() { inp.value = pageUrl(); draw(); ov.classList.add('open'); inp.focus(); inp.select(); }
+  function open() { shareChk.checked = true; ov.classList.add('open'); refreshShare(); inp.focus(); inp.select(); }
   // Give focus back to the button only for keyboard users, so a mouse or touch click leaves no red ring behind.
   function close() { ov.classList.remove('open'); if (viaKeyboard) btn.focus(); else btn.blur(); }
 
@@ -4288,7 +4387,7 @@ var qrcode = function() {
   ov.addEventListener('click', function (e) { if (e.target === ov) close(); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && ov.classList.contains('open')) close(); });
   inp.addEventListener('input', draw);
-  document.getElementById('qrReset').addEventListener('click', function () { inp.value = pageUrl(); draw(); });
+  document.getElementById('qrReset').addEventListener('click', function () { shareSeq++; shareChk.checked = false; inp.value = pageUrl(); draw(); });
 
   document.getElementById('qrCopy').addEventListener('click', function () {
     var done = function () { var t = note.textContent, w = note.className; setNote('Link copied.', false); setTimeout(function () { setNote(t, w === 'warn'); }, 1500); };

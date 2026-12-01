@@ -11,6 +11,8 @@ It has two parts:
 - **A web page** (`Map Viewer.html`) that shows the map and the controls.
 - **A C++ server** (in `server/`) that does the real work: building the road graph, finding the nearest road, finding the nearest place, finding routes, and timing everything.
 
+You can also put the page on a phone: the page makes a **QR code** that opens the same map on someone's phone (see [Sharing with a QR code](#sharing-with-a-qr-code)).
+
 > **Never used a terminal or GeoJSON before?** Follow [Quick start](#quick-start-5-minutes) exactly as written. You can learn the rest later.
 
 ---
@@ -20,13 +22,14 @@ It has two parts:
 1. [What you need](#what-you-need)
 2. [Quick start (5 minutes)](#quick-start-5-minutes)
 3. [Using the page](#using-the-page)
-4. [Use your own area](#use-your-own-area)
-5. [Troubleshooting](#troubleshooting)
-6. [What's in this repo](#whats-in-this-repo)
-7. [How it works](#how-it-works)
-8. [API reference](#api-reference)
-9. [Glossary](#glossary)
-10. [Credits and licenses](#credits-and-licenses)
+4. [Sharing with a QR code](#sharing-with-a-qr-code)
+5. [Use your own area](#use-your-own-area)
+6. [Troubleshooting](#troubleshooting)
+7. [What's in this repo](#whats-in-this-repo)
+8. [How it works](#how-it-works)
+9. [API reference](#api-reference)
+10. [Glossary](#glossary)
+11. [Credits and licenses](#credits-and-licenses)
 
 ---
 
@@ -37,6 +40,7 @@ It has two parts:
 | **macOS or Linux** (on Windows, use [WSL](https://learn.microsoft.com/windows/wsl/install)) | The server uses POSIX sockets, which Windows does not have natively. | |
 | **A C++17 compiler** (`g++` or `clang++`) and **`make`** | To build the server. | Run `g++ --version` and `make --version`. If either is missing: on macOS run `xcode-select --install`; on Ubuntu/Debian run `sudo apt install build-essential`. |
 | **A web browser** | To use the page. | Any modern browser. |
+| **`curl`** *(optional)* | Lets the server download OpenStreetMap data for a phone or browser that can't reach OpenStreetMap itself (see [The server's OpenStreetMap fallback](#the-servers-openstreetmap-fallback)). Everything else works without it. | Run `curl --version`. It comes with macOS and most Linux systems. |
 | **An internet connection** | The map tiles, place search and page libraries load from the internet. Loading an area by name (see [Use your own area](#use-your-own-area)) also downloads its roads from OpenStreetMap. | |
 | **Python 3** *(optional)* | To run the small check script in [Option B](#option-b-build-a-file-from-overture-maps). | Run `python3 --version`. |
 
@@ -91,7 +95,7 @@ You're done. Continue with [Using the page](#using-the-page) to find your first 
 
 ## Using the page
 
-1. **Load a map** (see step 5 above, or search for a place). You need to do this every time you restart the server, because the server keeps the roads in memory only.
+1. **Load a map** (see step 5 above, or search for a place). You need to do this every time you restart the server, because the server keeps the roads in memory only. Each browser tab has its **own** map on the server, so two people (or two tabs) can load different places at the same time without affecting each other's routes. The server forgets a tab's map after 30 minutes without use, so if an old tab says "No road network loaded yet", just load the map again.
 2. **Choose an origin.** Click the **Origin** box (the green dot) and type at least 3 letters of a place (for example, a building name), then click a suggestion. You can also type coordinates like `41.4859, -71.5265`. Suggestions come from the places in your loaded data and from OpenStreetMap's Nominatim search, and only places inside the purple outline are offered.
 3. **Choose a destination** the same way, in the **Destination** box (the checkered flag).
 4. **Pick how the nearest road is found.** The two buttons are:
@@ -105,6 +109,7 @@ You're done. Continue with [Using the page](#using-the-page) to find your first 
 What the page also does for you:
 
 - **Walking routes use footpaths.** Routes follow roads *and* footpaths, paths and steps, at walking speed, so they can cut across a quad instead of going around it. This needs a map that contains footpaths (see [Use your own area](#use-your-own-area)); the roads-only sample has none. The page always asks for walking routes. Driving is available through the [API](#api-reference).
+- **Phones and tablets get a search-only layout.** On a narrow screen (720 pixels wide or less) or a touch screen, the page hides the **Load road network (.geojson)** box and shows only the place search, with a shorter prompt. The **QR code** button is also hidden there, because phones are the ones scanning it.
 - **Timings change a little every time.** The microseconds shown on the Compare screen are measured live, so they vary from click to click. The nodes, route shape, distance and time stay the same. Don't worry if the numbers move.
 - **Purple outline:** after you load a map, the page outlines the area your data covers and dims the map outside it. If your file has a boundary polygon, the outline follows it. If not, the outline is a rough shape around all the points. A map loaded by place name gets a clean rectangle showing exactly the area that was loaded. To turn the dimming off, set `DIM_OUTSIDE` to `false` in the "Outline of the loaded network" section of the page's script.
 
@@ -121,6 +126,56 @@ A firewall may need to allow port 8080, and campus Wi-Fi often blocks device-to-
 
 ---
 
+## Sharing with a QR code
+
+On a computer, the page has a **QR code** button at the top right (to the left of the zoom buttons; on narrower windows it sits under them). It opens a popup with a QR code that anyone can scan with a phone camera.
+
+### What the popup does
+
+- **The address box** shows what the code contains. You can edit it, and the code updates as you type.
+- **Show the map I'm looking at on the phone** (a tick box, on by default, only shown once a map is loaded). When it is ticked, the code opens **the same map** on the phone. See [How the shared map works](#how-the-shared-map-works).
+- **Use this page's address** clears the tick and puts the plain website address back.
+- **Copy link** and **Download PNG** copy the address or save the code as an image.
+- If the address starts with `localhost`, the popup warns you: a phone can't open `localhost`, because that means "this device". Open the page through your public address first (see below), or paste that address into the box.
+
+### Putting the server on the internet
+
+A QR code is only as good as the address inside it. A phone on mobile data or another network can't reach `localhost`, or the local Wi-Fi address from [Using it from a phone or another computer](#using-it-from-a-phone-or-another-computer-optional), so you need a public address. Pick one:
+
+| Way | Good for | Notes |
+|---|---|---|
+| **VS Code or GitHub Codespaces port forwarding** | Quick demos | Start the server, open the **Ports** tab, find port `8080`, right-click it, and choose **Port Visibility → Public** (a globe icon shows it worked). Copy the forwarded address. If it is left on **Private**, everyone who opens it is asked to sign in to GitHub. The address lasts only while the server and your Codespace or VS Code session are running, and it can change if you create a new one. |
+| **A tunnel** (ngrok, Cloudflare Tunnel) | A steadier address | ngrok's free plan gives one fixed address. Cloudflare Tunnel with your own domain gives a custom one. Both forward to port `8080` on your machine. |
+| **A hosting service** (Render, Fly.io, a small server) | An address that stays up when your computer is off | You deploy the C++ server there. |
+
+Tips:
+
+- Open the page through the **public** address on your own computer (not `localhost`) before you make the code, so the QR code carries that address.
+- Some tunnels show a one-time warning page to first-time visitors. The code's link carries the shared map in a `?share=` part of the address, which should survive that page (this hasn't been tested on every tunnel, so scan a code on a real phone before you rely on it).
+- **A public address is open to anyone who has it.** Share it only with people you trust, and close the port or stop the server when you are done.
+- School and work networks sometimes block tunnels or OpenStreetMap. If the phone can't load anything, try mobile data on the phone.
+
+### How the shared map works
+
+It is a copy of the map **at the moment you open the popup**, not a live mirror.
+
+1. When you open the popup with the tick box on, the page sends the map you have loaded to the server (`/api/share`). The server keeps it in memory and gives back a short ID.
+2. The code holds your address plus `?share=` and that ID, for example `https://your-address/?share=k7m2p9xa`.
+3. When a phone scans it, the page sees the ID, fetches the map from your server (`/api/shared`) and loads it. **The phone does not download anything from OpenStreetMap**, so it is fast and works even if the phone's network blocks OpenStreetMap.
+4. The phone builds its **own** routing data from the map, so routes on the phone never affect yours.
+
+What is **not** shared: your origin and destination points and any route you have drawn. Only the map. If you load a different place on your computer afterwards, the phone keeps the old one until you make a new code.
+
+How long it lasts:
+
+- A shared map is kept on the server for **6 hours**, and only the **10 most recent** are kept (sharing an 11th removes the oldest). Each can be up to 30 MB.
+- Restarting the server removes all of them. An old code then says "This shared map has expired. Ask for a new QR code."
+- The link also still works as `#share=ID`, but `?share=ID` is what the popup makes.
+
+The QR generator is built into the page, so it works without loading anything extra from the internet.
+
+---
+
 ## Use your own area
 
 There are two ways to get a map of another place. **Option A is the easiest** and needs no files.
@@ -131,14 +186,36 @@ Under the upload button there is a search box, **Or search a place to load from 
 
 1. Type a place name, such as `University of Rhode Island` or `Providence College`, and press **Enter** or click **Load**.
 2. If several places match, a short list appears. Click the one you meant. A single match loads right away.
-3. The page downloads the roads, footpaths and named buildings in that area from OpenStreetMap, sends them to the server, and zooms to the result. A purple rectangle shows the area that was loaded. A large area is downloaded in smaller pieces (tiles of about a mile, two at a time) and then merged, and the status line shows the progress, for example "part 2 of 4".
+3. The page downloads the roads, footpaths and named buildings in that area from OpenStreetMap, sends them to the server, and zooms to the result. A purple rectangle shows the area that was loaded. A large area is downloaded in smaller pieces (tiles of about a mile, up to three at a time, each starting on a different server) and then merged, and the status line shows the progress, for example "part 2 of 4".
 
 Good to know:
 
 - **Size limit.** The area is capped at about **2 miles across**, because a whole city is too much for the free OpenStreetMap servers and for the server's 64 MB request limit. A small place such as a campus loads its own outline (at least about half a mile across). A big place such as Boston loads only its **central 2 miles**. To load a different part, search for a specific neighborhood, campus or street instead.
 - **What is loaded.** Roads, footpaths, paths, steps and cycleways (private and no-access ways are skipped), plus named buildings and amenities, which become searchable places. Roads that run beyond the area are trimmed at its edge.
-- **It needs the internet**, and it can be slow or fail when the free OpenStreetMap servers are busy. The page starts with one server and brings in the next one after a few seconds if it is slow (or at once if it fails). The first answer wins. If every server fails, the error message says why for each one, for example `HTTP 429` (too many requests) or `HTTP 504` (timed out). Areas you have already loaded in this browser session load again instantly.
-- **It is not saved.** OpenStreetMap data is edited by volunteers all the time, so the same search can give slightly different results on different days. If you need identical data every time (for example for repeatable benchmark numbers), use a file (Option B, or the included samples).
+- **It needs the internet**, and it can be slow or fail when the free OpenStreetMap servers are busy. For each part the page starts with one server and brings in the next one after a few seconds if it is slow (or at once if it fails). The first answer wins. A part that fails is tried again, up to three times in all, starting on a different server each time. If the browser cannot reach OpenStreetMap at all, the page asks the C++ server to download the data instead (see [The server's OpenStreetMap fallback](#the-servers-openstreetmap-fallback)). If everything fails, the error message says why, for example `HTTP 429` (too many requests), `HTTP 504` (timed out) or `Failed to fetch` (blocked).
+- **Places you have loaded are remembered on that device** for 7 days, so loading the same place again there is instant (see [Saved on your device](#saved-on-your-device)).
+- **The data is not kept on the server.** OpenStreetMap data is edited by volunteers all the time, so the same search can give slightly different results on different days (and a copy saved in your browser can be up to a week old). If you need identical data every time (for example for repeatable benchmark numbers), use a file (Option B, or the included samples).
+
+#### Saved on your device
+
+Each downloaded part is saved in your browser's own storage (IndexedDB), under the exact area that was requested.
+
+- A saved part is used for **7 days**; after that it is downloaded again. The page does not delete expired parts itself, so they stay until the browser clears them.
+- Every device and browser has its own saved places. Saving a place on your computer does nothing for your phone.
+- Private or incognito tabs lose it when the tab closes, and a browser can clear a site's saved data when the device is low on space. If storage is refused, everything still works, just without the shortcut.
+- It is matched by area, so a different search wording that picks a slightly different area (for example `URI` and `University of Rhode Island`) can download again. Choosing the same result from the list always matches.
+- There is no limit in the page itself. How many places fit depends on the browser's storage allowance for the site.
+
+#### The server's OpenStreetMap fallback
+
+Some phones and networks cannot reach OpenStreetMap's servers directly, so the page cannot download a place on its own. When a download or place search fails in the browser, the page asks the C++ server to fetch the same data (`/api/osm`) and send it back.
+
+- It only helps if the **computer running the server** can reach OpenStreetMap. If that computer's network blocks it too, the error says so: the message ends with something like `server fallback: the server could not reach OpenStreetMap (curl exit 6)`. Exit 6 means the name lookup (DNS) failed, which usually means that computer has no working internet or its network blocks the site.
+- The server starts `curl` to do the download, so `curl` must be installed on that computer. It works on Linux, macOS and WSL. A server built natively on Windows answers that the fallback is not available.
+- It is not an open proxy. The server only contacts `nominatim.openstreetmap.org` and the three Overpass servers the page already uses, builds the web addresses itself, and spaces place searches at least 1.1 seconds apart to follow OpenStreetMap's usage rules.
+- The map you get is the same either way. The fallback is only a different route to the same data.
+
+
 
 ### Option B: build a file from Overture Maps
 
@@ -244,11 +321,15 @@ Start the server as in the [Quick start](#quick-start-5-minutes), then use **Loa
 | The page looks like an old version after you replaced the HTML file | Your browser is showing a cached copy. Hard-refresh with `Ctrl+Shift+R` (`Cmd+Shift+R` on a Mac). The server reads the HTML file from disk on every page load, so you don't need to rebuild or restart it. |
 | The map is blank or has no streets | The map tiles load from the internet. Check your connection. |
 | Loading a file or finding a route does nothing | You probably opened the page by double-clicking the HTML file. Open `http://localhost:8080` instead. |
-| "No road network loaded yet. Upload a GeoJSON file first." | The server has no roads. Load a file or search for a place. You must reload every time you restart the server. |
+| "No road network loaded yet. Upload a GeoJSON file first." | The server has no roads **for this browser tab**. Load a file or search for a place. You must reload every time you restart the server, and also if a tab has been idle for 30 minutes or you opened the page in a new tab. |
+| "Server is busy with too many visitors. Try again in a few minutes." | The server keeps a separate map for each tab, up to 50 at once, and idle ones are removed after 30 minutes. Wait a few minutes, or restart the server. |
 | "The file is not valid JSON" | The file isn't valid GeoJSON. Re-download it, or re-run the combine step. |
 | "No route exists between these points on the loaded network." | The two points snapped onto roads or paths that aren't connected to each other (for example a separate parking lot, or a footpath that doesn't join the road). Choose different points. |
 | Routes follow roads and never use footpaths | Check the status line after loading: it should say "Loaded N footpath line(s)". If it doesn't, the file has no footpaths (the roads-only sample doesn't), or you are running an old server build, so run `make clean && make` and restart. |
-| "Could not download from OpenStreetMap (...)" | The free OpenStreetMap servers were busy, slow or unreachable. The text in brackets says why (for example `HTTP 429` or `HTTP 504` means they are overloaded, and `Failed to fetch` means the request was blocked, for example by a VPN or an ad blocker). Check your connection, wait a minute and try again, or search a smaller place. If it keeps failing, lower `OSM_MAX_LAT_SPAN` and `OSM_MAX_LNG_SPAN` in the page's script, or load a file instead. |
+| "Could not download from OpenStreetMap (...)" or "Could not search OpenStreetMap (...)" | The free OpenStreetMap servers were busy, slow or unreachable. The text in brackets says why (for example `HTTP 429` or `HTTP 504` means they are overloaded, and `Failed to fetch` means the request was blocked, for example by a VPN, an ad blocker or a school network). The page then tries the server's fallback, so the message may end with `server fallback: ...`; see the next rows. Check your connection, wait a minute and try again, or search a smaller place. If it keeps failing, lower `OSM_MAX_LAT_SPAN` and `OSM_MAX_LNG_SPAN` in the page's script, or load a file instead. |
+| `server fallback: could not reach the server` | The phone or browser can't reach your C++ server, so the fallback couldn't run. Check that the server is still running and, if you use a forwarded address, that the port is still set to **Public**. |
+| `server fallback: the server could not reach OpenStreetMap (curl exit 6)`, or `curl: (6) Could not resolve host` printed in the server's terminal | The computer running the server can't look up OpenStreetMap's addresses. Test it there: `curl -sS https://nominatim.openstreetmap.org/search?q=URI\&format=json`, or `nslookup overpass-api.de` on Windows. If those fail, the problem is that computer's network (broken DNS, a filter, no internet), not this project. Reconnect or switch networks; with WSL, run `wsl --shutdown` in Windows and reopen it. Loading a GeoJSON file works without OpenStreetMap. |
+| `server fallback: curl is not installed on the server` | Install `curl` on the computer running the server (`sudo apt install curl`). |
 | "No place found for ..." | OpenStreetMap's search didn't recognise the name. Try a more specific or differently spelled name. |
 | A big city only loaded part of the city | That is expected. Areas are capped at about 2 miles across. Search a specific neighborhood to load another part. |
 | The timings on the Compare screen change every click | They are measured live, so they vary a little each time. The route and distances don't change. |
@@ -257,17 +338,25 @@ Start the server as in the [Quick start](#quick-start-5-minutes), then use **Loa
 | "There is no other place of that type to find." | Your origin is the only place of that type. Choose "Any place" or a different type. |
 | "There are no places in that category." | The server was restarted since the page loaded its places. Reload the map. |
 | Search suggestions don't appear | Type at least 3 characters, and wait a second between searches. Place search needs the internet. |
+| `CreateProcess(NULL, g++ ...) failed. The system cannot find the file specified.` (Windows) | There is no C++ compiler on this PC (or it isn't on the PATH). The project is built for Linux and macOS, so on Windows use [WSL](https://learn.microsoft.com/windows/wsl/install) or a Codespace, as in [What you need](#what-you-need). |
+| The **QR code** button is missing | It is hidden on phones and tablets (a screen 720 pixels wide or less, or a touch screen). On a computer, hard-refresh with `Ctrl+Shift+R` in case an old copy of the page is cached. |
+| The QR popup warns that the address only works on this computer | You opened the page through `localhost`. Open it through your public address instead, or paste that address into the popup's box. |
+| A phone that scans the code still downloads the map (or shows an empty page) | Open the popup **after** the map is loaded, check **Show the map I'm looking at on the phone** is ticked, and scan the code shown. The note under the code should say "Scanning opens this same map on the phone". Make sure the server was rebuilt after updating `main.cpp` (`make` saying "up to date" can mean it wasn't), and that the phone's address ends in `?share=` followed by 8 characters. Typing the address by hand, or using an old bookmark, opens the plain page. |
+| The popup says "Could not share the map (...)" | The server couldn't store the map. The text in brackets says why: an older server build without sharing, a map over 30 MB, or the server not running. The code still works but opens the plain page. |
+| "This shared map has expired. Ask for a new QR code." | Shared maps last 6 hours, only the 10 most recent are kept, and a server restart clears them. Open the popup again for a new code. |
+| The forwarded address asks for a GitHub sign-in | The port is set to **Private**. In VS Code's **Ports** tab, right-click the port, choose **Port Visibility → Public**, and test in a private window. |
 
 ---
 
 ## What's in this repo
 
 ```
-Map Viewer.html                          the web page
+Map Viewer.html                          the web page (also holds the QR code generator)
 uri_roads_paths_places_boundary.geojson  sample data: URI campus, roads + footpaths
 uri_roads_places_boundary.geojson        sample data: URI campus, roads only
 server/
-  main.cpp                               the server: endpoints, routing, nearest place, benchmark
+  main.cpp                               the server: endpoints, per-visitor sessions, routing, nearest place, benchmark,
+                                         OpenStreetMap fallback, shared maps for the QR code
   graph.hpp                              road graph, k-d tree, brute force, Dijkstra routing
   minheap.hpp                            binary min-heap (the priority queue for Dijkstra)
   bst.hpp                                binary search tree that merges points shared by roads
@@ -316,9 +405,9 @@ The server code is written with the data structures from the course, in the same
 
 Two details differ slightly from the lecture code: the heap breaks equal costs by node number so results repeat from run to run, and `CoordBST` is a plain, unbalanced BST. On the URI sample it has 4,404 nodes and a height of 113, but if points arrived in sorted order it would turn into a chain.
 
-The server handles each request on its own thread, but one request uses the loaded graph at a time (a mutex guards it). The files `http.hpp`, `json.hpp` and `geo.hpp` are plumbing that the course doesn't cover.
+The server handles each request on its own thread. Each browser tab gets its own **session**, meaning its own graph and places, identified by a random ID the page sends with every request (the `X-Session-Id` header; the page keeps it in the tab's `sessionStorage`). So visitors never see each other's maps. Each session has its own mutex, so one request at a time uses a given visitor's graph, and a slow benchmark from one visitor doesn't block the others. A session is removed after 30 minutes without use, and at most 50 exist at once. Shared maps for the QR code are stored separately (see [How the shared map works](#how-the-shared-map-works)). The files `http.hpp`, `json.hpp` and `geo.hpp` are plumbing that the course doesn't cover.
 
-The page does all the drawing. Every graph, k-d tree, snapping, routing and timing calculation happens in C++, so the comparison is measured fairly. When you load a place by name, the page downloads the data from OpenStreetMap and converts it to GeoJSON, then sends it to the server exactly as if you had uploaded a file.
+The page does all the drawing. Every graph, k-d tree, snapping, routing and timing calculation happens in C++, so the comparison is measured fairly. When you load a place by name, the page downloads the data from OpenStreetMap (or asks the server to, if the browser can't) and converts it to GeoJSON, then sends it to the server exactly as if you had uploaded a file.
 
 ### Nearest place
 
@@ -356,6 +445,8 @@ Known limitations:
 
 You don't need this to use the project. It is here for anyone who wants to call the server directly.
 
+**Sessions.** Send an `X-Session-Id` header (up to 64 characters, for example a random UUID) with `/api/graph`, `/api/route`, `/api/places`, `/api/nearest` and `/api/benchmark`. Each ID has its own graph and places. Requests without the header all share one session called `anonymous`. If the server already has 50 sessions, a new one gets `503`. Failures of the OpenStreetMap fallback return `502`.
+
 | Endpoint | Request | Response |
 |---|---|---|
 | `GET /` | none | The `Map Viewer.html` page. |
@@ -364,6 +455,9 @@ You don't need this to use the project. It is here for anyone who wants to call 
 | `POST /api/places` | `{ places:[{ name, category, lat, lng }, ...] }` | `{ count, buildMs }`. Builds the nearest-place search. The page calls this each time a file loads. |
 | `POST /api/nearest` | `{ lat, lng, category, repeat, excludeMeters }`. An empty or missing `category` means any place. Places within `excludeMeters` of the point are ignored (default 2, use 0 to include everything), as are places named `startName` within 100 m of it. Both are optional. `repeat` (1 to 100000, default 1000) is how many times each lookup is repeated for timing. | `{ kdtree, brute, candidates, skipped, sameResult, speedup }`. Each of `kdtree` and `brute` holds `place`, `distanceMeters` and `lookupMicros`. |
 | `POST /api/benchmark` | `{ queries, seed }` | `{ queries, kdTreeTotalMs, kdTreeAvgMicros, bruteTotalMs, bruteAvgMicros, speedup, mismatches }` |
+| `POST /api/osm` | `{ kind: "nominatim", q, limit, viewbox }` or `{ kind: "overpass", query }`. `limit` is 1 to 10. `viewbox` is `[west, north, east, south]` and is optional (it restricts the search to that box). | The raw OpenStreetMap JSON (`200`), or `{ error }` with `502` if the server could not reach OpenStreetMap, or `400` for a bad request. Needs `curl` on the server. See [The server's OpenStreetMap fallback](#the-servers-openstreetmap-fallback). |
+| `POST /api/share` | `{ name, geojson }`: a name and the GeoJSON map to share (up to 30 MB). | `{ id }`. The map is kept in memory for 6 hours, and only the 10 most recent are kept. |
+| `POST /api/shared` | `{ id }` | The `{ name, geojson }` that was shared, or `404` with `{ error }` if the ID is unknown or has expired. |
 
 ---
 
@@ -383,6 +477,9 @@ You don't need this to use the project. It is here for anyone who wants to call 
 | **Brute force** | Checking every possibility one by one. Simple, but slow on large data. |
 | **Haversine distance** | The distance between two latitude/longitude points over the Earth's surface. |
 | **Benchmark** | A timing test: run the same work many times and measure how long it takes. |
+| **Session** | One browser tab's own copy of the loaded map on the server, found by a random ID the page sends. It keeps visitors' maps separate. |
+| **Port forwarding / tunnel** | A way to give a program running on your computer an address on the internet, so a phone elsewhere can open it. |
+| **QR code** | A square pattern a phone camera reads as a web address. Here it opens your server's page, and optionally the map you have loaded. |
 
 ---
 
@@ -397,3 +494,4 @@ The map and data come from open projects.
 - Place search: [Nominatim](https://nominatim.openstreetmap.org/) (OpenStreetMap). Please keep requests to about one per second.
 - Road download: the [Overpass API](https://overpass-api.de/). Please don't load areas in rapid succession.
 - Libraries: Leaflet, MapLibre GL JS, the MapLibre GL Leaflet plugin, and Turf.js.
+- QR codes: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 2.0.4 by Kazuhiko Arase (MIT license), built into the page.
