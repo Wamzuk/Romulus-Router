@@ -25,6 +25,7 @@
 #include <map>
 #include <ctime>
 #include <thread>
+#include <random>
 #ifndef _WIN32
 #include <sys/wait.h>
 #include <unistd.h>
@@ -657,6 +658,67 @@ static http::Response handleOsm(const http::Request& req) {
     return errorResponse("Unknown kind.");
 }
 
+// --------------------------------------------------------------------------
+// Shared maps (for the QR code): the page of the person who made the QR code
+// uploads the map it is showing and gets back a short id. The QR code holds
+// a link ending in #share=<id>. A phone that opens it downloads the same map
+// from here (no OpenStreetMap download needed) and builds its OWN routing
+// graph from it, so phones still never share routing state.
+// Kept in memory only, at most MAX_SHARED_MAPS at once, for a few hours.
+// --------------------------------------------------------------------------
+struct SharedMap { time_t created; unsigned long seq; std::string body; };   // seq orders maps shared within the same second
+static std::mutex g_shareMu;
+static std::map<std::string, SharedMap> g_shared;
+static unsigned long g_shareSeq = 0;
+static const size_t MAX_SHARED_MAPS = 10;
+static const size_t MAX_SHARED_BYTES = 30u * 1024u * 1024u;
+static const time_t SHARED_MAP_SECONDS = 6 * 3600;
+
+static std::string newShareId() {
+    static const char* chars = "abcdefghjkmnpqrstuvwxyz23456789";   // no look-alike letters
+    std::random_device rd;
+    std::string id;
+    for (int i = 0; i < 8; i++) id += chars[rd() % 31];
+    return id;
+}
+
+// body: {"name": "...", "geojson": {...}}  ->  {"id": "abc123xy"}
+static http::Response handleShare(const http::Request& req) {
+    if (req.body.empty() || req.body.size() > MAX_SHARED_BYTES) return errorResponse("The map is empty or too large to share.");
+    try { json::Value v = json::parse(req.body); if (!v.find("geojson")) return errorResponse("Missing geojson."); }
+    catch (const std::exception& e) { return errorResponse(std::string("Bad request body: ") + e.what()); }
+    std::lock_guard<std::mutex> lock(g_shareMu);
+    time_t now = time(nullptr);
+    for (std::map<std::string, SharedMap>::iterator i = g_shared.begin(); i != g_shared.end();) {
+        if (now - i->second.created > SHARED_MAP_SECONDS) i = g_shared.erase(i); else ++i;
+    }
+    while (g_shared.size() >= MAX_SHARED_MAPS) {            // make room: drop the oldest
+        std::map<std::string, SharedMap>::iterator oldest = g_shared.begin();
+        for (std::map<std::string, SharedMap>::iterator i = g_shared.begin(); i != g_shared.end(); ++i)
+            if (i->second.seq < oldest->second.seq) oldest = i;
+        g_shared.erase(oldest);
+    }
+    std::string id = newShareId();
+    while (g_shared.count(id)) id = newShareId();
+    SharedMap m; m.created = now; m.seq = ++g_shareSeq; m.body = req.body;
+    g_shared[id] = m;
+    json::Value out = json::Value::makeObject();
+    out.set("id", id);
+    return jsonResponse(out);
+}
+
+// body: {"id": "abc123xy"}  ->  the stored {"name": ..., "geojson": ...}
+static http::Response handleShared(const http::Request& req) {
+    std::string id;
+    try { json::Value v = json::parse(req.body); if (v.find("id")) id = v.find("id")->asString(); }
+    catch (const std::exception&) { return errorResponse("Bad request body."); }
+    std::lock_guard<std::mutex> lock(g_shareMu);
+    std::map<std::string, SharedMap>::iterator it = g_shared.find(id);
+    if (it == g_shared.end() || time(nullptr) - it->second.created > SHARED_MAP_SECONDS)
+        return errorResponse("This shared map has expired. Ask for a new QR code.", 404);
+    return http::Response::make(200, "application/json", it->second.body);
+}
+
 static http::Response serveStatic(const http::Request& req) {
     if (req.path != "/" && req.path != "/index.html" && req.path != "/Map Viewer.html")
         return http::Response::make(404, "text/plain", "Not Found");
@@ -700,6 +762,8 @@ int main(int argc, char** argv) {
     server.route("POST", "/api/places", handlePlaces);
     server.route("POST", "/api/nearest", handleNearest);
     server.route("POST", "/api/osm", handleOsm);
+    server.route("POST", "/api/share", handleShare);
+    server.route("POST", "/api/shared", handleShared);
     server.setDefault(serveStatic);
 
     if (!server.listen(host, port)) {
