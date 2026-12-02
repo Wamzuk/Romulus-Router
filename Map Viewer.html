@@ -1002,13 +1002,14 @@
     return runs;
   }
 
-  function osmToGeoJSON(data, box) {
+  // `outline` (optional) is the place's own GeoJSON Polygon/MultiPolygon; without one the boundary is the download box.
+  function osmToGeoJSON(data, box, outline) {
     var feats = [], seen = {}, roads = 0, paths = 0, places = 0;
     if (box) {
       feats.push({
         type: 'Feature',
         properties: { name: 'OpenStreetMap area', kind: 'boundary' },
-        geometry: { type: 'Polygon', coordinates: [[[box.w, box.s], [box.e, box.s], [box.e, box.n], [box.w, box.n], [box.w, box.s]]] }
+        geometry: outline || { type: 'Polygon', coordinates: [[[box.w, box.s], [box.e, box.s], [box.e, box.n], [box.w, box.n], [box.w, box.s]]] }
       });
     }
     (data.elements || []).forEach(function (el) {
@@ -1219,12 +1220,12 @@
   function setOsmBusy(on) { osmBusy = on; osmGo.disabled = on; }
 
   // Download + convert + hand to load(). `b` is a Leaflet LatLngBounds.
-  function loadOsmBounds(b, name, note) {
+  function loadOsmBounds(b, name, note, outline) {
     if (osmBusy) return;
     setOsmBusy(true);
     setStatus('Downloading roads and paths from OpenStreetMap\u2026');
     fetchTiled(b).then(function (data) {
-      var res = osmToGeoJSON(data, { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() });
+      var res = osmToGeoJSON(data, { s: b.getSouth(), w: b.getWest(), n: b.getNorth(), e: b.getEast() }, outline);
       if (!res.roads && !res.paths) {
         setStatus('No roads or paths were found there. Try another place.', true);
         return;
@@ -1256,15 +1257,23 @@
       latSpan = Math.min(latSpan, OSM_MAX_LAT_SPAN);
       lngSpan = Math.min(lngSpan, OSM_MAX_LNG_SPAN);
     }
+    // Use the place's real outline as the purple boundary when it has one and it fills most of the
+    // download box. Not for a city that was cut to its central area, and not for a tiny place (a
+    // building) that was widened: dimming everything around a building would hide the network.
+    var outline = null, g = row.geojson;
+    if (!note && g && (g.type === 'Polygon' || g.type === 'MultiPolygon') &&
+        ((n - s) * (e - w)) / (latSpan * lngSpan) >= 0.5) outline = g;
     return {
       bounds: L.latLngBounds([cLat - latSpan / 2, cLng - lngSpan / 2], [cLat + latSpan / 2, cLng + lngSpan / 2]),
-      note: note
+      note: note,
+      outline: outline
     };
   }
 
   // Nominatim asks for at most one request per second; share the throttle with the start/end search.
   function nominatimPlaces(q) {
-    var url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&q=' + encodeURIComponent(q);
+    // polygon_geojson asks for the place's real outline; polygon_threshold trims it to about 10 m detail
+    var url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&polygon_geojson=1&polygon_threshold=0.0001&q=' + encodeURIComponent(q);
     var wait = Math.max(0, osmLast + 1100 - Date.now());
     return new Promise(function (resolve) { setTimeout(resolve, wait); }).then(function () {
       osmLast = Date.now();
@@ -1274,7 +1283,7 @@
       return r.json();
     }).catch(function (err) {
       // This device could not reach OpenStreetMap directly. Ask the server to do it instead.
-      return viaServer({ kind: 'nominatim', q: q, limit: 5 }, err);
+      return viaServer({ kind: 'nominatim', q: q, limit: 5, polygon: true }, err);
     });
   }
 
@@ -1296,7 +1305,7 @@
   function chooseOsmPlace(row) {
     osmList.hidden = true;
     var a = boundsForPlace(row);
-    loadOsmBounds(a.bounds, placeTitle(row), a.note);
+    loadOsmBounds(a.bounds, placeTitle(row), a.note, a.outline);
   }
 
   function showOsmResults(rows) {
