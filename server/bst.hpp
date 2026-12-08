@@ -10,22 +10,21 @@
 // The graph uses it to answer "have I already created a node at this point?" so
 // that road endpoints that meet at an intersection become ONE node.
 #pragma once
-
 #include <cstddef>
 
 class CoordBST {
     private:
         struct Node {
-            long long lng;   // key, part 1
-            long long lat;   // key, part 2
-            int id;          // the graph node stored at this point
-            Node* left;      // keys that are smaller
-            Node* right;     // keys that are larger
+            long long lng;
+            long long lat;   
+            int id;          
+            Node* left;      
+            Node* right;     
             Node(long long g, long long t, int i)
                 : lng(g), lat(t), id(i), left(nullptr), right(nullptr) {}
         };
 
-        Node* m_root;        // nullptr when the tree is empty
+        Node* m_root;       
         size_t m_size;
 
         Node* insert_helper(Node* p, long long lng, long long lat, int id, int& result);
@@ -35,11 +34,9 @@ class CoordBST {
     public:
         CoordBST() : m_root(nullptr), m_size(0) {}
         ~CoordBST() { clear_helper(m_root); }
-        CoordBST(const CoordBST&) = delete;            // copying
+        CoordBST(const CoordBST&) = delete;            
         CoordBST& operator=(const CoordBST&) = delete;
 
-        // If the point is already in the tree, returns the id stored for it.
-        // Otherwise stores `id` for the point and returns `id`.
         int insert(long long lng, long long lat, int id);
 
         size_t size() const { return m_size; }
@@ -55,7 +52,7 @@ inline int CoordBST::insert(long long lng, long long lat, int id) {
 
 inline CoordBST::Node* CoordBST::insert_helper(Node* p, long long lng, long long lat, int id, int& result) {
     if (p == nullptr) {
-        ++m_size;                 // only a new node changes the size
+        ++m_size;               
         result = id;
         return new Node(lng, lat, id);
     }
@@ -64,12 +61,12 @@ inline CoordBST::Node* CoordBST::insert_helper(Node* p, long long lng, long long
     else if (lng > p->lng || (lng == p->lng && lat > p->lat))
         p->right = insert_helper(p->right, lng, lat, id, result);
     else
-        result = p->id;           // key == p's key: already there
+        result = p->id;        
     return p;
 }
 
 inline int CoordBST::height_helper(Node* p) {
-    if (p == nullptr) return -1;  // empty tree
+    if (p == nullptr) return -1;
     int hl = height_helper(p->left);
     int hr = height_helper(p->right);
     return 1 + (hl > hr ? hl : hr);
@@ -77,7 +74,7 @@ inline int CoordBST::height_helper(Node* p) {
 
 inline void CoordBST::clear_helper(Node* p) {
     if (p == nullptr) return;
-    clear_helper(p->left);        // free the subtrees first
+    clear_helper(p->left);        
     clear_helper(p->right);
     delete p;
 }

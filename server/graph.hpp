@@ -54,38 +54,24 @@ struct NearestResult {
     double distMeters = 0.0; // true haversine distance from query point to node
 };
 
-// ----------------------------------------------------------------------------
-// k-d tree over node projected coordinates (2-D: x, y).
-//
-// A k-d tree is a BST in which each level compares a different coordinate:
-// depth 0 compares x, depth 1 compares y, depth 2 compares x again, and so on.
-// Smaller goes left, larger goes right.
-//
-// To keep the tree short (height about log n), each node holds the MEDIAN of
-// the points below it: sort the points on the level's axis with merge sort, put
-// the middle one in the node, and build the left and right subtrees from the
-// two halves.
-// ----------------------------------------------------------------------------
 class KdTree {
     private:
         struct KdNode {
-            int point;     // index of the graph node stored here
-            KdNode* left;  // points on the smaller side of this level's axis
-            KdNode* right; // points on the larger side
+            int point;
+            KdNode* left;
+            KdNode* right;
             KdNode(int p) : point(p), left(nullptr), right(nullptr) {}
         };
 
-        const std::vector<Node>* m_nodes; // the points (owned by whoever built the tree)
+        const std::vector<Node>* m_nodes;
         KdNode* m_root;
 
         double coord(int nodeIndex, int axis) const;
 
-        // build: sort a range of indices by the axis, split at the middle
         KdNode* build_helper(std::vector<int>& idx, size_t lo, size_t hi, int depth);
         void merge_sort(std::vector<int>& A, size_t lo, size_t hi, int axis) const;
         void merge(std::vector<int>& A, size_t lo, size_t mid, size_t hi, int axis) const;
 
-        // search
         void nearest_helper(const KdNode* p, double qx, double qy, int depth, int& best,
                             double& bestD2, const std::vector<int>* excluded,
                             const std::vector<int>* idMap) const;
@@ -101,12 +87,6 @@ class KdTree {
 
         void build(const std::vector<Node>& nodes);
 
-        // Nearest node to a projected query point (qx, qy). Returns the node
-        // index, or -1 if the tree is empty.
-        //
-        // excluded (optional): a list of ids to ignore, e.g. to find the nearest
-        // point OTHER than the one at the query. If idMap is given, a tree point
-        // p is looked up as (*idMap)[p] before checking the list.
         int nearest(double qx, double qy, const std::vector<int>* excluded = nullptr,
                     const std::vector<int>* idMap = nullptr) const;
 };
@@ -132,23 +112,21 @@ inline void KdTree::build(const std::vector<Node>& nodes) {
     std::vector<int> idx(nodes.size());
     for (size_t i = 0; i < nodes.size(); ++i)
         idx[i] = (int)i;
-    m_root = build_helper(idx, 0, idx.size(), 0);   // the range is [lo, hi)
+    m_root = build_helper(idx, 0, idx.size(), 0);
 }
 
 inline KdTree::KdNode* KdTree::build_helper(std::vector<int>& idx, size_t lo, size_t hi, int depth) {
     if (hi <= lo)
-        return nullptr;                  // empty range: empty tree
+        return nullptr;             
     int axis = depth % 2;
-    merge_sort(idx, lo, hi - 1, axis);   // sort the range on this level's axis
-    size_t mid = lo + (hi - lo) / 2;     // the median goes in this node
+    merge_sort(idx, lo, hi - 1, axis);
+    size_t mid = lo + (hi - lo) / 2;   
     KdNode* p = new KdNode(idx[mid]);
     p->left = build_helper(idx, lo, mid, depth + 1);
     p->right = build_helper(idx, mid + 1, hi, depth + 1);
     return p;
 }
 
-// merge sort, as in lecture 11 (lo and hi are both included), except that two
-// indices are compared by their coordinate on the given axis
 inline void KdTree::merge_sort(std::vector<int>& A, size_t lo, size_t hi, int axis) const {
     if (hi <= lo) return;
     size_t mid = lo + ((hi - lo) / 2);
@@ -186,7 +164,7 @@ inline int KdTree::nearest(double qx, double qy, const std::vector<int>* exclude
                            const std::vector<int>* idMap) const {
     if (m_root == nullptr) return -1;
     int best = -1;
-    double bestD2 = 1e300;   // squared distance of the best point found so far
+    double bestD2 = 1e300; 
     nearest_helper(m_root, qx, qy, 0, best, bestD2, excluded, idMap);
     return best;
 }
@@ -196,7 +174,6 @@ inline void KdTree::nearest_helper(const KdNode* p, double qx, double qy, int de
                                    const std::vector<int>* idMap) const {
     if (p == nullptr) return;
 
-    // is the point stored here the best one so far?
     double dx = (*m_nodes)[p->point].px - qx;
     double dy = (*m_nodes)[p->point].py - qy;
     double d2 = dx * dx + dy * dy;
@@ -207,7 +184,6 @@ inline void KdTree::nearest_helper(const KdNode* p, double qx, double qy, int de
         best = p->point;
     }
 
-    // go first to the side of the splitting line that the query is on
     int axis = depth % 2;
     double diff;
     if (axis == 0) diff = qx - (*m_nodes)[p->point].px;
@@ -221,15 +197,11 @@ inline void KdTree::nearest_helper(const KdNode* p, double qx, double qy, int de
     }
 
     nearest_helper(nearSide, qx, qy, depth + 1, best, bestD2, excluded, idMap);
-    // Only cross to the far side if the splitting line is closer than the best
-    // distance found so far: this pruning is what makes the search fast.
     if (diff * diff < bestD2)
         nearest_helper(farSide, qx, qy, depth + 1, best, bestD2, excluded, idMap);
 }
+// lines 57 to 201 is what i coded
 
-// ----------------------------------------------------------------------------
-// The road network.
-// ----------------------------------------------------------------------------
 class Graph {
     public:
         // The result of a shortest-path search.
