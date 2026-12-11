@@ -200,13 +200,11 @@ inline void KdTree::nearest_helper(const KdNode* p, double qx, double qy, int de
     if (diff * diff < bestD2)
         nearest_helper(farSide, qx, qy, depth + 1, best, bestD2, excluded, idMap);
 }
-// lines 57 to 201 is what i coded
 
 class Graph {
     public:
-        // The result of a shortest-path search.
         struct PathResult {
-            std::vector<int> nodes;     // node indices from start to end
+            std::vector<int> nodes;  
             double distanceMeters = 0.0;
             double travelSeconds = 0.0;
             bool found = false;
@@ -214,17 +212,16 @@ class Graph {
 
     private:
         std::vector<Node> m_nodes;
-        std::vector<std::vector<Edge> > m_adj;      // adjacency list, parallel to m_nodes
-        std::vector<std::vector<int> > m_edgeId;    // m_edgeId[u][i] = global id of edge i of u
+        std::vector<std::vector<Edge> > m_adj; 
+        std::vector<std::vector<int> > m_edgeId; 
         size_t m_totalEdges;
         KdTree m_kdtree;
         geo::Projector m_projector;
         double m_kdTreeBuildMs;
-        bool m_speedInfoFound;                      // true if any road carried a maxspeed
-        int m_walkOnlyLines;                        // footpath-type lines seen during build()
+        bool m_speedInfoFound;                      
+        int m_walkOnlyLines;                        
         std::vector<std::string> m_warnings;
 
-        // build helpers
         double pickReferenceLat(const std::vector<const json::Value*>& feats) const;
         static bool firstLat(const json::Value& coords, double& outLat);
         int getOrCreateNode(double lng, double lat, CoordBST& nodeOf);
@@ -233,14 +230,13 @@ class Graph {
         void addEdge(int from, int to, double length, double time,
                      double walkTime, bool driveOk, bool walkOk);
 
-        // routing helpers
         static double overlapFraction(const PathResult& a, const PathResult& b);
         void penaliseEdges(const PathResult& p, std::vector<double>& penalty, double factor) const;
         NearestResult makeResult(int id, double lat, double lng) const;
 
     public:
         Graph() : m_totalEdges(0), m_kdTreeBuildMs(0.0), m_speedInfoFound(false), m_walkOnlyLines(0) {}
-        Graph(const Graph&) = delete;            // copying
+        Graph(const Graph&) = delete;            
         Graph& operator=(const Graph&) = delete;
 
         size_t nodeCount() const { return m_nodes.size(); }
@@ -250,22 +246,14 @@ class Graph {
         bool speedInfoFound() const { return m_speedInfoFound; }
         const std::vector<std::string>& warnings() const { return m_warnings; }
 
-        // Build the graph from parsed GeoJSON. Throws std::runtime_error on bad input.
         void build(const json::Value& geojson);
 
-        // nearest-node search, two ways (they must always agree)
         NearestResult nearestKd(double lat, double lng) const;
         NearestResult nearestBrute(double lat, double lng) const;
 
-        // Dijkstra's algorithm with a binary min-heap. Shortest path by travel
-        // time (seconds); the path is empty (found == false) if unreachable.
-        // edgePenalty (optional): a multiplier per edge, used to push a search
-        // away from routes that were already found (alternative routes).
         PathResult dijkstra(int src, int dst, TravelMode mode = WALK,
                             const std::vector<double>* edgePenalty = nullptr) const;
 
-        // Up to k routes: the best one, plus alternatives found by penalising the
-        // edges of routes already returned. Sorted so the fastest is first.
         std::vector<PathResult> routes(int src, int dst, int k, TravelMode mode = WALK) const;
 };
 
