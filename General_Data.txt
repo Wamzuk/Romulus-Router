@@ -1,0 +1,9 @@
+Romulus-Router Task Manager General Data
+Memory usage : 9.6%
+Memory used shoots up when server starts and slowly ebbs down to slightly above memory before server creation.
+Webpage seems to take up the most. (Webpage is around 6% on its own, not included in total with the previous 9.6%)
+CPU : Ranges from 0.3%-0.9%
+In Task Manager page, Utilization slightly increases while running server.
+
+
+
