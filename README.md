@@ -95,7 +95,7 @@ You're done. Continue with [Using the page](#using-the-page) to find your first 
 
 ## Using the page
 
-1. **Load a map** (see step 5 above, or search for a place). You need to do this every time you restart the server, because the server keeps the roads in memory only. Each browser tab has its **own** map on the server, so two people (or two tabs) can load different places at the same time without affecting each other's routes. The server forgets a tab's map after 30 minutes without use, so if an old tab says "No road network loaded yet", just load the map again.
+1. **Load a map** (see step 5 above, or search for a place). You need to do this every time you restart the server because the server keeps the roads in memory only. Each browser tab has its **own** map on the server, so two people (or two tabs) can load different places at the same time without affecting each other's routes. The server forgets a tab's map after 30 minutes without use, so if an old tab says "No road network loaded yet", just load the map again.
 2. **Choose an origin.** Click the **Origin** box (the green dot) and type at least 3 letters of a place (for example, a building name), then click a suggestion. You can also type coordinates like `41.4859, -71.5265`. Suggestions come from the places in your loaded data and from OpenStreetMap's Nominatim search, and only places inside the purple outline are offered.
 3. **Choose a destination** the same way, in the **Destination** box (the checkered flag).
 4. **Pick how the nearest road is found.** The two buttons are:
@@ -104,7 +104,7 @@ You're done. Continue with [Using the page](#using-the-page) to find your first 
 5. **Click Find route.** The quickest walking route is drawn on the map, and any alternatives are listed so you can click between them. The route you select is drawn thick and solid, and the others are thinner and faded. Each route shows its distance and walking time.
 6. **Click Compare** to run *both* methods on the same trip and open a screen of charts that compare their speed. It also runs a benchmark of many random lookups and confirms the two methods always pick the same road point.
 7. **Clear both points** starts over with a new origin and destination.
-8. **Find the nearest place.** Once your map is loaded, a **Nearest place** panel appears under the route buttons. Choose a type of place from the list (for example *Hospital*, or *Any place*), set an **Origin**, and click **Find nearest**. The nearest matching place is marked on the map with a dashed line from your origin. The panel shows its distance (in a straight line), the lookup time of the k-d tree and of brute force, how many places were searched, and whether both methods picked the same place. Click **Use as destination** to route to it. See [Nearest place](#nearest-place) for how the types are chosen.
+8. **Find the nearest place.** Once your map is loaded, a **Nearest place** panel appears under the route buttons. Choose a type of place from the list (for example *Hospital*, or *Any place*), set an **Origin**, and click **Find nearest**. The nearest matching place is marked on the map with a dashed line from your origin. The panel shows its distance (in a straight line), lookup time of the k-d tree and of brute force, how many places were searched, and whether both methods picked the same place. Click **Use as destination** to route to it. See [Nearest place](#nearest-place) for how the types are chosen.
 
 What the page also does for you:
 
@@ -200,7 +200,7 @@ Good to know:
 
 Each downloaded part is saved in your browser's own storage (IndexedDB), under the exact area that was requested.
 
-- A saved part is used for **7 days**; after that it is downloaded again. The page does not delete expired parts itself, so they stay until the browser clears them.
+- A saved part is used for **7 days**; after that it is downloaded again. The page does not delete expired parts itself so they stay until the browser clears them.
 - Every device and browser has its own saved places. Saving a place on your computer does nothing for your phone.
 - Private or incognito tabs lose it when the tab closes, and a browser can clear a site's saved data when the device is low on space. If storage is refused, everything still works, just without the shortcut.
 - It is matched by area, so a different search wording that picks a slightly different area (for example `URI` and `University of Rhode Island`) can download again. Choosing the same result from the list always matches.
@@ -269,7 +269,7 @@ The outline needs **one** polygon for your area, such as a campus, town, or park
 
 Do **not** load the whole land-use download into the page. It contains hundreds of polygons (grass, pitches, lots...) and you would get a pile of outlines. You only want the one with your ID.
 
-Other kinds of areas, such as a town or county, live in the **Divisions** layer instead of Base. The idea is the same: click the area, copy its ID, download that layer.
+Other kinds of areas, such as a town or county, live in the **Divisions** layer instead of Base. The idea is the same: click the area, copy its ID, and download that layer.
 
 #### Step 3: Combine the files into one
 
@@ -432,7 +432,7 @@ The server can route two ways, chosen by the `mode` setting of `/api/route`:
 Known limitations:
 
 - Footpaths only connect where two lines share an exact coordinate. If a path stops just short of a road in the data, the router can't cross there.
-- Clicked points snap to the nearest node of any kind. In drive mode that can be a footpath node cars can't reach, which gives "No route exists". The page doesn't offer drive mode, so this only affects direct API calls.
+- Clicked points snap to the nearest node of any kind. In drive mode there can be a footpath node cars can't reach, which gives "No route exists". The page doesn't offer drive mode, so this only affects direct API calls.
 - Walking speed is flat. Hills and surfaces aren't taken into account.
 
 **Command line options** (all optional): `./romulus_router [port] [--host H] [--html PATH]`. The port defaults to `8080`, the host to `127.0.0.1` (this computer only), and the HTML path to `Map Viewer.html`.
