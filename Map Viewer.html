@@ -184,7 +184,7 @@
   .verdict .win { display: inline-block; margin-right: 8px; padding: 2px 12px; border-radius: 999px; color: #fff; font-weight: 800; font-size: 14px; vertical-align: 1px; }
   .verdict.pending { background: var(--accent-soft); color: var(--muted); }
   .cmp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 18px; margin-top: 18px; }
-  .chart-box { border: 1px solid var(--line); border-radius: 18px; padding: 16px 16px 14px; background: #fcfbff; }
+  .chart-box { border: 1px solid var(--line); border-radius: 18px; padding: 16px 16px 14px; background: #4a1018; }
   .chart-box h3 { margin: 0 0 2px; font-size: 17px; color: var(--title); }
   .chart-box .sub { margin: 0 0 8px; font-size: 13.5px; color: var(--muted); line-height: 1.4; }
   .chart-box svg { width: 100%; height: auto; display: block; }
@@ -1766,7 +1766,7 @@
   // single-route numbers; /api/benchmark is called a few times with growing
   // query counts to draw the scaling chart and to decide a winner.
   // =========================================================================
-  var KD_COLOR = '#7c3aed', BF_COLOR = '#f97316', SEARCH_COLOR = '#cbd5e1';
+  var KD_COLOR = '#a78bfa', BF_COLOR = '#f97316', SEARCH_COLOR = '#cbd5e1';
   var BENCH_SIZES = [1000, 5000, 20000, 50000];
   var cmpToken = 0;     // bumped on close/reopen so stale async results are ignored
   var cmpCache = null;  // { route: data, bench: [results] }
@@ -1783,13 +1783,13 @@
     if (!max) max = 1;
     var slot = (W - padL - padR) / items.length, bw = Math.min(100, slot * 0.55);
     var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">';
-    s += '<line x1="' + padL + '" y1="' + (H - bottom) + '" x2="' + (W - padR) + '" y2="' + (H - bottom) + '" stroke="#ddd6fe"/>';
+    s += '<line x1="' + padL + '" y1="' + (H - bottom) + '" x2="' + (W - padR) + '" y2="' + (H - bottom) + '" stroke="rgba(255,255,255,.45)"/>';
     items.forEach(function (it, i) {
       var h = (H - top - bottom) * it.value / max; if (h < 2) h = 2;
       var x = padL + slot * i + (slot - bw) / 2, y = H - bottom - h;
       s += '<rect x="' + x + '" y="' + y + '" width="' + bw + '" height="' + h + '" rx="6" fill="' + it.color + '"/>';
-      s += '<text x="' + (x + bw / 2) + '" y="' + (y - 7) + '" text-anchor="middle" font-size="14" font-weight="800" fill="#2d2150">' + esc(fmt(it.value)) + '</text>';
-      s += '<text x="' + (x + bw / 2) + '" y="' + (H - bottom + 22) + '" text-anchor="middle" font-size="14" font-weight="700" fill="#5b5675">' + esc(it.label) + '</text>';
+      s += '<text x="' + (x + bw / 2) + '" y="' + (y - 7) + '" text-anchor="middle" font-size="14" font-weight="800" fill="#ffffff">' + esc(fmt(it.value)) + '</text>';
+      s += '<text x="' + (x + bw / 2) + '" y="' + (H - bottom + 22) + '" text-anchor="middle" font-size="14" font-weight="700" fill="#f3e4e4">' + esc(it.label) + '</text>';
     });
     return s + '</svg>';
   }
@@ -1802,7 +1802,7 @@
     if (!max) max = 1;
     var slot = (W - padL - padR) / groups.length, bw = Math.min(100, slot * 0.55);
     var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">';
-    s += '<line x1="' + padL + '" y1="' + (H - bottom) + '" x2="' + (W - padR) + '" y2="' + (H - bottom) + '" stroke="#ddd6fe"/>';
+    s += '<line x1="' + padL + '" y1="' + (H - bottom) + '" x2="' + (W - padR) + '" y2="' + (H - bottom) + '" stroke="rgba(255,255,255,.45)"/>';
     groups.forEach(function (g, i) {
       var x = padL + slot * i + (slot - bw) / 2, yCursor = H - bottom;
       g.parts.forEach(function (p) {
@@ -1810,8 +1810,8 @@
         yCursor -= h;
         s += '<rect x="' + x + '" y="' + yCursor + '" width="' + bw + '" height="' + h + '" fill="' + p.color + '"/>';
       });
-      s += '<text x="' + (x + bw / 2) + '" y="' + (yCursor - 7) + '" text-anchor="middle" font-size="14" font-weight="800" fill="#2d2150">' + esc(fmtMicros(g.total)) + '</text>';
-      s += '<text x="' + (x + bw / 2) + '" y="' + (H - bottom + 22) + '" text-anchor="middle" font-size="14" font-weight="700" fill="#5b5675">' + esc(g.label) + '</text>';
+      s += '<text x="' + (x + bw / 2) + '" y="' + (yCursor - 7) + '" text-anchor="middle" font-size="14" font-weight="800" fill="#ffffff">' + esc(fmtMicros(g.total)) + '</text>';
+      s += '<text x="' + (x + bw / 2) + '" y="' + (H - bottom + 22) + '" text-anchor="middle" font-size="14" font-weight="700" fill="#f3e4e4">' + esc(g.label) + '</text>';
     });
     return s + '</svg>';
   }
@@ -1827,13 +1827,13 @@
     var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img">';
     for (var g = 0; g <= 4; g++) {
       var v = max * g / 4, y = py(v);
-      s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="' + (g === 0 ? '#c4b5fd' : '#ede9fe') + '"/>';
-      s += '<text x="' + (padL - 8) + '" y="' + (y + 4) + '" text-anchor="end" font-size="12" fill="#8a84a3">' + esc(fmtY(v)) + '</text>';
+      s += '<line x1="' + padL + '" y1="' + y + '" x2="' + (W - padR) + '" y2="' + y + '" stroke="' + (g === 0 ? 'rgba(255,255,255,.5)' : 'rgba(255,255,255,.18)') + '"/>';
+      s += '<text x="' + (padL - 8) + '" y="' + (y + 4) + '" text-anchor="end" font-size="12" fill="#dcc6c6">' + esc(fmtY(v)) + '</text>';
     }
     xLabels.forEach(function (lb, i) {
-      s += '<text x="' + px(i) + '" y="' + (H - bottom + 20) + '" text-anchor="middle" font-size="12.5" fill="#5b5675">' + esc(lb) + '</text>';
+      s += '<text x="' + px(i) + '" y="' + (H - bottom + 20) + '" text-anchor="middle" font-size="12.5" fill="#f3e4e4">' + esc(lb) + '</text>';
     });
-    s += '<text x="' + (padL + iw / 2) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="12.5" font-weight="700" fill="#8a84a3">Number of nearest-node queries</text>';
+    s += '<text x="' + (padL + iw / 2) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="12.5" font-weight="700" fill="#dcc6c6">Number of nearest-node queries</text>';
     var DUR = 2.6;   // seconds for the lines to draw across
     series.forEach(function (sr) {
       var xs = sr.values.map(function (v, i) { return px(i); });
